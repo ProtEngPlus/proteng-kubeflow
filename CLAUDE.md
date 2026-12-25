@@ -1,6 +1,6 @@
 # proteng-kubeflow
 
-ML services of ProtEngPlus. Each service in `projects/<svc>/` is a RabbitMQ consumer for one pipeline stage (blast, mmseqs2, evotune, fittop, mutation; evotune_ESM is a proof of concept). The name is historical: nothing uses Kubeflow.
+ML services of ProtEngPlus. Each service in `projects/<svc>/` is a RabbitMQ consumer for one pipeline stage (blast, mmseqs2, evotune, fittop, mutation, evaluation_mock; evotune_ESM is a second evotune that uses ESM instead of UniRep). The name is historical: nothing uses Kubeflow.
 
 **This repo is public.** Never add IPs, SSH ports or users, host names, paths on the deploy machines, runbooks, or any credential, including in comments and commit messages. Those live in the private repos manual-guides-2023 and devops-infra; link to them instead.
 

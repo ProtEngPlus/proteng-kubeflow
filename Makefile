@@ -53,7 +53,7 @@ venv: ## Create or update one service venv (SVC=blast|mmseqs2|evotune|fittop|mut
 	@if [ -z "$(SVC)" ]; then echo "usage: make venv SVC=<service>"; exit 2; fi
 	VENV_PYTHON=$(VENV_PYTHON) bash scripts/venv.sh $(SVC)
 
-venvs: ## Create or update the venvs of the 5 pipeline services (ESM=1 adds evotune_ESM)
+venvs: ## Create or update the venvs of the 6 services in SERVICES (ESM=1 adds evotune_ESM)
 	@for s in $(SERVICES) $(if $(ESM),evotune_ESM); do VENV_PYTHON=$(VENV_PYTHON) bash scripts/venv.sh $$s; done
 
 patch-jax: ## Re-apply the jax-unirep clip patch to every existing venv
