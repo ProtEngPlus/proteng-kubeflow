@@ -1,3 +1,5 @@
+import asyncio
+import concurrent.futures
 import os
 import threading
 
@@ -10,17 +12,22 @@ class JobTracker:
         self._active = 0
         self._write()
 
-    def start(self, target, args=()):
+    def start(self, target, args=(), done=None):
         with self._lock:
             self._active += 1
             self._write()
-        thread = threading.Thread(target=self._run, args=(target, args))
+        thread = threading.Thread(target=self._run, args=(target, args, done))
         try:
             thread.start()
         except Exception:
             self._finish()
             raise
         return thread
+
+    async def run(self, target, args=()):
+        done = concurrent.futures.Future()
+        self.start(target, args, done)
+        return await asyncio.wrap_future(done)
 
     def active(self):
         with self._lock:
@@ -30,11 +37,18 @@ class JobTracker:
         with self._lock:
             return self._idle.wait_for(lambda: self._active == 0, timeout)
 
-    def _run(self, target, args):
+    def _run(self, target, args, done=None):
         try:
-            target(*args)
-        finally:
+            value = target(*args)
+        except BaseException as exc:  # noqa: BLE001 -- handed to whoever waits
             self._finish()
+            if done is None:
+                raise
+            done.set_exception(exc)
+        else:
+            self._finish()
+            if done is not None:
+                done.set_result(value)
 
     def _finish(self):
         with self._lock:
