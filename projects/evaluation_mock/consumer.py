@@ -30,17 +30,17 @@ async def handle_message(body, logger):
             f"Received evaluation job {request_body.job_id}, "
             f"plugin={request_body.plugin}"
         )
-
-        tracker.start(run_evaluation, args=(request_body,))
-
     except Exception as error:
         logger.error(f"Error processing evaluation message: {error}")
+        return
+
+    await tracker.run(run_evaluation, args=(request_body,))
 
 
 async def consume(queue, logger):
     async for message in queue:
         try:
-            async with message.process():
+            async with message.process(requeue=True, reject_on_redelivered=True):
                 await handle_message(message.body.decode(), logger)
         except Exception as error:
             logger.error(f"Error processing evaluation message: {error}")
@@ -81,7 +81,9 @@ async def main(loop):
 
         logger.info("Consuming messages")
 
-        if await run_until_stopped(consume(queue, logger), stop):
+        if await run_until_stopped(
+            consume(queue, logger), stop, can_stop=lambda: tracker.active() == 0
+        ):
             logger.info("SIGTERM received - no longer taking new jobs")
 
 
@@ -104,6 +106,11 @@ if __name__ == "__main__":
 
         if stop.is_set():
             break
+        if tracker.active():
+            logger.info(
+                f"Waiting for {tracker.active()} running job(s) before reconnecting"
+            )
+            tracker.wait()
 
         logger.info(f"main() exited - reconnecting in {RECONNECT_DELAY_SECONDS}s")
         stop.wait(RECONNECT_DELAY_SECONDS)

@@ -1,3 +1,4 @@
+import asyncio
 import os
 import tempfile
 import threading
@@ -59,6 +60,50 @@ class JobTrackerTest(unittest.TestCase):
         got = []
         tracker.start(got.append, args=("job-1",)).join()
         self.assertEqual(got, ["job-1"])
+
+    def test_run_waits_for_the_job_and_returns_its_value(self):
+        tracker = JobTracker(self.path)
+        done = threading.Event()
+
+        def job(value):
+            done.set()
+            return value
+
+        result = asyncio.run(tracker.run(job, args=("done",)))
+        self.assertTrue(done.is_set())
+        self.assertEqual(result, "done")
+        self.assertEqual(tracker.active(), 0)
+        self.assertEqual(self.read_file(), "0")
+
+    def test_run_raises_what_the_job_raised(self):
+        tracker = JobTracker(self.path)
+
+        def job():
+            raise ValueError("job failed")
+
+        with self.assertRaises(ValueError):
+            asyncio.run(tracker.run(job))
+        self.assertEqual(tracker.active(), 0)
+        self.assertEqual(self.read_file(), "0")
+
+    def test_run_does_not_block_the_event_loop(self):
+        tracker = JobTracker(self.path)
+        ticked = threading.Event()
+        ticks = []
+
+        async def tick():
+            for _ in range(5):
+                ticks.append(1)
+                await asyncio.sleep(0)
+            ticked.set()
+
+        async def both():
+            ticking = asyncio.ensure_future(tick())
+            await tracker.run(ticked.wait, args=(5,))
+            await ticking
+
+        asyncio.run(both())
+        self.assertEqual(len(ticks), 5)
 
 
 if __name__ == "__main__":

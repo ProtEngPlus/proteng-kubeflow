@@ -35,21 +35,21 @@ async def handle_message(body, logger):
         queryResultId = requestBody.query_result_id
         randomState = requestBody.config.random_state
         del blastParam.random_state
-
-        tracker.start(
-            runBlastThread, args=(blastParam, jobId, queryResultId, randomState)
-        )
-
     except Exception as e:  # noqa: BLE001 -- must stay alive on bad messages
         logger.error(f"Error processing message: {e}")
+        return
+
+    await tracker.run(
+        runBlastThread, args=(blastParam, jobId, queryResultId, randomState)
+    )
 
 
 async def consume(queue, logger):
     async for message in queue:
         try:
-            async with message.process():
+            async with message.process(requeue=True, reject_on_redelivered=True):
                 await handle_message(message.body.decode(), logger)
-        except Exception as e:  # noqa: BLE001 -- must stay alive on bad messages
+        except Exception as e:  # noqa: BLE001 -- must stay alive after a failed job
             logger.error(f"Error processing message: {e}")
 
 
@@ -83,7 +83,9 @@ async def main(loop):
 
         logger.info("Consuming messages")
 
-        if await run_until_stopped(consume(queue, logger), stop):
+        if await run_until_stopped(
+            consume(queue, logger), stop, can_stop=lambda: tracker.active() == 0
+        ):
             logger.info("SIGTERM received - no longer taking new jobs")
 
 
@@ -102,6 +104,11 @@ if __name__ == "__main__":
             loop.close()
         if stop.is_set():
             break
+        if tracker.active():
+            supervisorLogger.info(
+                f"Waiting for {tracker.active()} running job(s) before reconnecting"
+            )
+            tracker.wait()
         supervisorLogger.info(
             f"main() exited - reconnecting in {RECONNECT_DELAY_SECONDS}s"
         )
