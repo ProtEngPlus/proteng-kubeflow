@@ -65,7 +65,11 @@ async def main(loop):
             "logs_topic", aio_pika.ExchangeType.TOPIC
         )
 
-        queue = await channel.declare_queue("evotune_ESM_queue", exclusive=True)
+        queue = await channel.declare_queue(
+            "evotune_ESM_queue",
+            durable=True,
+            arguments={"x-single-active-consumer": True},
+        )
         await queue.bind(exchange, routing_key=binding_key)
 
         logger.info("Consuming messages")

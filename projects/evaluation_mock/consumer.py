@@ -70,7 +70,8 @@ async def main(loop):
 
         queue = await channel.declare_queue(
             "evaluation_mock_queue",
-            exclusive=True,
+            durable=True,
+            arguments={"x-single-active-consumer": True},
         )
 
         await queue.bind(
