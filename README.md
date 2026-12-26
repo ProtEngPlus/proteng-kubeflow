@@ -17,7 +17,7 @@ repo นี้เป็น public ห้ามใส่รายละเอี�
 | `mutation` | `mutation_queue` | `mutation.mutation` | improvement | artifact ของ `evotune` และ `fittop` และ `jax-unirep` |
 | `evotune_ESM` | `evotune_ESM_queue` | `evotune.ESM` | proof of concept ยังไม่ได้ต่อเข้า conductor | model จาก Hugging Face และ `torch` ควรมี GPU |
 
-ทุก service bind queue แบบ exclusive เข้ากับ topic exchange `logs_topic` ด้วย routing key ของตัวเอง และรันงานทีละงานใน background thread artifact ส่งต่อกันผ่าน bucket ดังนี้
+ทุก service bind queue แบบ durable เข้ากับ topic exchange `logs_topic` ด้วย routing key ของตัวเอง และรันงานทีละงานใน background thread artifact ส่งต่อกันผ่าน bucket ดังนี้
 
 ```text
 query (blast หรือ mmseqs2) -> similar_protein -> evotune -> unirep -> fittop -> ridgecv -> mutation -> mutation
@@ -97,7 +97,7 @@ entrypoint ของทุก service ต้องมี `sys.path.append("../..
 - **jax-unirep ต้องใช้ patch และ `setuptools<81`** `jax-unirep` เรียก `jax.numpy.clip(x, a_min=-88)` ซึ่ง JAX รุ่นใหม่ไม่รับ และยัง `import pkg_resources` ซึ่งถูกถอดออกจาก setuptools ตั้งแต่ 81 `make venv` ลง `setuptools<81` และใส่ patch ให้เอง ถ้าสร้าง venv ด้วยมือ ให้รัน `make patch-jax` ต่อ รายละเอียดอยู่ใน [dev_tools/patches/README.md](./dev_tools/patches/README.md)
 - **mmseqs2 ต้องตัด `bson` ออก** package `bson` เป็นของเก่าที่ build ไม่ผ่านบน Python ใหม่ และไม่จำเป็น เพราะ `pymongo` มี `bson` ของตัวเองอยู่แล้ว `make venv` ตัดให้เอง
 - **ไฟล์ Swiss-Prot เก็บด้วย Git LFS** ถ้า `projects/mmseqs2/uniprot_sprot.fasta` มีขนาดแค่ไม่กี่ร้อย byte ให้รัน `git lfs pull`
-- **service ack message ก่อนงานเสร็จ** ถ้า process ตายระหว่างรันงาน งานนั้นจะหาย และเพราะ queue เป็นแบบ exclusive message ที่ส่งมาตอนที่ service ไม่ได้ต่ออยู่จะหายไปเลย ปัญหาทั้งสองมีงานแก้อยู่ใน BLB28
+- **service ack message ก่อนงานเสร็จ** ack เกิดตอน thread เริ่มรัน ไม่ใช่ตอนงานจบ ถ้า process ตายระหว่างรันงาน งานนั้นจะหาย ส่วน message ที่ส่งมาตอน service ไม่ได้ต่ออยู่จะรออยู่ใน queue เพราะ queue เป็นแบบ durable แล้ว และมี consumer ทำงานได้ทีละตัว ตัวที่สองจะ standby ไม่แย่งงาน แต่ message รอดแค่ตอน broker ยังอยู่ เพราะ pod ของ broker ไม่มี volume ส่วน ack ที่เหลือมีงานแก้อยู่ใน BLB28
 
 ## Deploy
 
