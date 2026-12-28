@@ -7,16 +7,12 @@ import pandas as pd
 
 logger = logging.getLogger("blast_service")
 
-# Databases installed on the machine are chosen with this prefix, so every
-# database name NCBI accepts keeps going to NCBI.
+# only this prefix picks the local path, every other name goes to NCBI
 LOCAL_PREFIX = "local:"
 PROGRAMS = {"blastp"}
 TIMEOUT_SECONDS = int(os.getenv("LOCAL_BLAST_TIMEOUT_SECONDS") or 900)
 
-# Parameters of the NCBI web service that have a command line flag. The rest of
-# BlastParams is either specific to the web service (service, format_object,
-# entrez_query) or applied after parsing: perc_ident has no blastp flag, and
-# hsp_cov and seq_length are already handled by filter_hits.
+# the parameters that have a command line flag, the rest is web only or filtered later
 FLAGS = {
     "expect": "-evalue",
     "hitlist_size": "-max_target_seqs",
@@ -33,7 +29,7 @@ def is_local(database: str) -> bool:
 
 def database_name(database: str) -> str:
     name = str(database)[len(LOCAL_PREFIX) :]
-    # the name reaches a command line, so keep it to one plain database alias
+    # the name reaches a command line
     if not name or name.startswith("-") or not name.replace("_", "").isalnum():
         raise ValueError(f"unsupported local BLAST database {database!r}")
     return name
@@ -86,7 +82,7 @@ def search_blast(params: dict, job_id: str, run=subprocess.run) -> str:
 
 
 def filter_by_identity(df: pd.DataFrame, perc_ident) -> tuple[pd.DataFrame, int]:
-    # The NCBI web service applies PERC_IDENT itself; blastp has no such flag.
+    # blastp has no perc_ident flag, NCBI applies PERC_IDENT itself
     if not perc_ident:
         return df, 0
     kept = df[df["percent_identity"] >= perc_ident]

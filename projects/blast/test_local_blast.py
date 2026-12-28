@@ -26,7 +26,7 @@ XML = "<BlastOutput></BlastOutput>"
 
 
 class FakeBlast:
-    """Stands in for subprocess.run and records what it was asked to do."""
+    # stands in for subprocess.run and records the call
 
     def __init__(self, returncode=0, stdout=XML, stderr=""):
         self.returncode = returncode

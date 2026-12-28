@@ -70,8 +70,7 @@ def fetch_local_fasta(accessions: list[str], database: str, run=None) -> str:
         check=False,
         timeout=LOCAL_FETCH_TIMEOUT_SECONDS,
     )
-    # blastdbcmd exits non-zero when it skips an accession but still writes the
-    # ones it found, and attach_full_sequences drops whatever is missing.
+    # a skipped accession exits non-zero but the found ones are still written
     if result.stderr:
         logger.warning(f"blastdbcmd: {result.stderr.strip().splitlines()[-1]}")
     if not result.stdout.strip():
