@@ -2,6 +2,7 @@ import datetime
 import json
 import os
 import socket
+import time
 
 from bson import ObjectId
 from src.logger import blastLogger as logger
@@ -10,10 +11,13 @@ from src.service.hit_filter import filter_hits
 from src.service.hit_parser import (
     attach_full_sequences,
     fetch_fasta,
+    fetch_local_fasta,
     parse_fasta_by_accession,
     parse_hits,
 )
-from src.service.ncbi_blast import search_blast
+from src.service.local_blast import database_name, filter_by_identity, is_local
+from src.service.local_blast import search_blast as search_local
+from src.service.ncbi_blast import search_blast as search_ncbi
 
 from pkg.common.db import uploadToBucket
 from pkg.common.publisher import (
@@ -30,11 +34,15 @@ if not os.getenv("NCBI_EMAIL"):
 
 
 def runBlastThread(blastParams: BlastParams, jobId, queryResultId, randomState):
+    started = time.monotonic()
     try:
         logger.info(f"job id {jobId}: Running BLAST")
 
         hsp_cov = blastParams.hsp_cov
         seq_length = blastParams.seq_length
+        perc_ident = blastParams.perc_ident
+        local = is_local(blastParams.database)
+        source = "local" if local else "NCBI"
         del blastParams.hsp_cov
 
         # Run BLAST
@@ -43,16 +51,35 @@ def runBlastThread(blastParams: BlastParams, jobId, queryResultId, randomState):
             for k, v in blastParams.dict().items()
             if v is not None and k != "seq_length"
         }
-        result = search_blast(blastArgs, jobId)
+        search_started = time.monotonic()
+        result = (
+            search_local(blastArgs, jobId) if local else search_ncbi(blastArgs, jobId)
+        )
+        logger.info(
+            f"job id {jobId}: {source} search took "
+            f"{time.monotonic() - search_started:.1f}s"
+        )
 
         df = parse_hits(result)
         if not df.empty:
-            fasta = fetch_fasta(df["accession"].tolist())
+            if local:
+                fasta = fetch_local_fasta(
+                    df["accession"].tolist(), database_name(blastParams.database)
+                )
+            else:
+                fasta = fetch_fasta(df["accession"].tolist())
             df, dropped = attach_full_sequences(df, parse_fasta_by_accession(fasta))
             if dropped:
                 logger.warning(
                     f"job id {jobId}: dropped {dropped} hits with no full "
-                    "sequence from NCBI"
+                    f"sequence from {source}"
+                )
+        if local:
+            df, below_identity = filter_by_identity(df, perc_ident)
+            if below_identity:
+                logger.info(
+                    f"job id {jobId}: dropped {below_identity} hits below "
+                    f"percent identity {perc_ident}"
                 )
 
         df["score"] = df["score"].astype(int)
@@ -116,7 +143,10 @@ def runBlastThread(blastParams: BlastParams, jobId, queryResultId, randomState):
             ),
         )
         publishJobStatusEvent(message)
-        logger.info(f"Job {jobId} completed successfully")
+        logger.info(
+            f"Job {jobId} completed successfully: {len(query_result)} hits from "
+            f"{source} in {time.monotonic() - started:.1f}s"
+        )
     except Exception as err:  # noqa: BLE001 -- reports failure via job-status queue
         logger.error(
             f"job id {jobId}: error run blast: Unexpected {err=}, {type(err)=}"

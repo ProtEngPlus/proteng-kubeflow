@@ -1,8 +1,10 @@
+import subprocess
 import unittest
 
 from src.service.hit_parser import (
     accession_key,
     attach_full_sequences,
+    fetch_local_fasta,
     parse_fasta_by_accession,
     parse_hits,
 )
@@ -210,6 +212,58 @@ MALWMRLLPLLALLALWGPD
             df["sequences"].tolist(),
             ["FVNQHLCGSHLVEALYLVCGERGFFYTPKT", "MALWMRLLPLLALLALWGPD"],
         )
+
+
+LOCAL_FASTA = """>P62593.1 RecName: Full=Beta-lactamase TEM [Escherichia coli]
+MSIQHFRVALIPFFAAFCLPVFA
+>Q48406.1 RecName: Full=Beta-lactamase TEM-12 [Klebsiella oxytoca]
+MSIQHFRVALIPFFAAFCLPVF
+"""
+
+
+class FakeBlastdbcmd:
+    def __init__(self, returncode=0, stdout=LOCAL_FASTA, stderr=""):
+        self.returncode = returncode
+        self.stdout = stdout
+        self.stderr = stderr
+        self.command = None
+        self.input = None
+
+    def __call__(self, command, **kwargs):
+        self.command = command
+        self.input = kwargs.get("input")
+        return subprocess.CompletedProcess(
+            command, self.returncode, self.stdout, self.stderr
+        )
+
+
+class LocalFastaTest(unittest.TestCase):
+    def test_asks_blastdbcmd_for_every_accession_on_stdin(self):
+        blastdbcmd = FakeBlastdbcmd()
+        fasta = fetch_local_fasta(["P62593", "Q48406"], "swissprot", run=blastdbcmd)
+        self.assertEqual(fasta, LOCAL_FASTA)
+        self.assertEqual(blastdbcmd.command[0], "blastdbcmd")
+        self.assertEqual(
+            blastdbcmd.command[blastdbcmd.command.index("-db") + 1], "swissprot"
+        )
+        self.assertEqual(blastdbcmd.input, "P62593\nQ48406\n")
+
+    def test_the_local_defline_keys_by_accession_without_version(self):
+        full = parse_fasta_by_accession(LOCAL_FASTA)
+        self.assertEqual(sorted(full), ["P62593", "Q48406"])
+
+    def test_a_skipped_accession_still_returns_the_rest(self):
+        # blastdbcmd exits 1 for an accession it cannot find
+        blastdbcmd = FakeBlastdbcmd(
+            returncode=1, stderr="Error: [blastdbcmd] Skipped NOTREAL"
+        )
+        fasta = fetch_local_fasta(["P62593", "NOTREAL"], "swissprot", run=blastdbcmd)
+        self.assertEqual(fasta, LOCAL_FASTA)
+
+    def test_no_sequence_at_all_raises(self):
+        blastdbcmd = FakeBlastdbcmd(returncode=1, stdout="", stderr="no such database")
+        with self.assertRaises(RuntimeError):
+            fetch_local_fasta(["P62593"], "swissprot", run=blastdbcmd)
 
 
 if __name__ == "__main__":
