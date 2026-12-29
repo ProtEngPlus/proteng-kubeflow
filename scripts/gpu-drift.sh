@@ -27,7 +27,6 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 which="${1:-all}"
 ref="${2:-HEAD}"
 GPU_SSH="${GPU_SSH:-ssh proteng-gpu}"
-SERVICES="blast mmseqs2 evotune fittop mutation evaluation_mock evotune_ESM"
 
 case "$which" in
   dev) bases="apps" ;;
@@ -36,6 +35,11 @@ case "$which" in
   *) echo "usage: scripts/gpu-drift.sh [dev|prod|all] [git-ref]" >&2; exit 2 ;;
 esac
 git -C "$ROOT" rev-parse --verify -q "$ref^{commit}" >/dev/null || { echo "error: unknown git ref: $ref" >&2; exit 2; }
+
+# every folder under projects/ that has a consumer at this ref, so a new service needs no list here
+SERVICES=$(git -C "$ROOT" ls-tree -r --name-only "$ref" projects/ |
+  sed -n 's|^projects/\([^/]*\)/consumer\.py$|\1|p' | tr '\n' ' ')
+[ -n "$SERVICES" ] || { echo "error: no service folder with a consumer under projects/ at $ref" >&2; exit 2; }
 
 INFRA_DIR="${INFRA_DIR:-$ROOT/../devops-infra}"
 INFRA_REF="${INFRA_REF:-HEAD}"
