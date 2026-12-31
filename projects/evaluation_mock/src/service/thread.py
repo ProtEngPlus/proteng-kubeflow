@@ -1,5 +1,7 @@
 from src.service.mq import publish_completed, publish_failed
 
+from pkg.common.errors import describeError
+
 
 def run_evaluation(request_body):
     try:
@@ -16,4 +18,4 @@ def run_evaluation(request_body):
         publish_completed(request_body, results)
 
     except Exception as error:
-        publish_failed(request_body, error)
+        publish_failed(request_body, describeError(error))

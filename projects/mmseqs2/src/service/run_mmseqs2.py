@@ -13,6 +13,7 @@ from src.model.model import MMseqs2Params
 from src.service.hit_filter import filter_hits
 
 from pkg.common.db import uploadToBucket
+from pkg.common.errors import describeError
 from pkg.common.publisher import (
     Artifact,
     JobStatusEventMessage,
@@ -211,7 +212,7 @@ def runMMseqs2Thread(mmseqs2Params: MMseqs2Params, jobId, queryResultId, randomS
                 stage_id=0,
                 status="FAILED",
                 artifact=Artifact(bucket_name="similar_protein", path=jobId),
-                error=str(err),
+                error=describeError(err),
             ),
         )
         publishJobStatusEvent(message)

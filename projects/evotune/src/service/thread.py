@@ -9,6 +9,8 @@ from src.service.hit_count import hitCountError
 from src.service.mq import publishCompletedJobStatusToMQ, publishFailedJobStatusToMQ
 from src.service.train import trainUnirep
 
+from pkg.common.errors import describeError
+
 warnings.filterwarnings("ignore")
 
 
@@ -94,6 +96,6 @@ def runEvotuneThread(requestBody: RequestEvotuneBody):
         # Send Error Message to Message Queue
         logger.debug("Sending error message to MQ...")
         publishFailedJobStatusToMQ(
-            requestBody.job_id, requestBody.job_id + ".pkl", str(err)
+            requestBody.job_id, requestBody.job_id + ".pkl", describeError(err)
         )
         logger.debug("Error message sent!")
