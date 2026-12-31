@@ -12,15 +12,22 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+from src.const import BLAST_BUCKET_NAME, BLAST_SERVICE_NAME, BLAST_STAGE_ID
 from src.model.model import RequestBlastBody
 from src.service.run_blast import runBlastThread
 
+from pkg.common.consume import consumeMessages
+from pkg.common.errors import describeError
 from pkg.common.jobs import JobTracker
 from pkg.common.logger import getLogger
+from pkg.common.mq import jobFailureReporter
 from pkg.common.shutdown import install_sigterm_handler, run_until_stopped
 
 stop = threading.Event()
 tracker = JobTracker()
+reportFailure = jobFailureReporter(
+    BLAST_SERVICE_NAME, BLAST_BUCKET_NAME, BLAST_STAGE_ID
+)
 
 
 async def handle_message(body, logger):
@@ -37,20 +44,12 @@ async def handle_message(body, logger):
         del blastParam.random_state
     except Exception as e:  # noqa: BLE001 -- must stay alive on bad messages
         logger.error(f"Error processing message: {e}")
+        await asyncio.to_thread(reportFailure, body, describeError(e), logger)
         return
 
     await tracker.run(
         runBlastThread, args=(blastParam, jobId, queryResultId, randomState)
     )
-
-
-async def consume(queue, logger):
-    async for message in queue:
-        try:
-            async with message.process(requeue=True, reject_on_redelivered=True):
-                await handle_message(message.body.decode(), logger)
-        except Exception as e:  # noqa: BLE001 -- must stay alive after a failed job
-            logger.error(f"Error processing message: {e}")
 
 
 async def main(loop):
@@ -84,7 +83,9 @@ async def main(loop):
         logger.info("Consuming messages")
 
         if await run_until_stopped(
-            consume(queue, logger), stop, can_stop=lambda: tracker.active() == 0
+            consumeMessages(queue, logger, handle_message, reportFailure),
+            stop,
+            can_stop=lambda: tracker.active() == 0,
         ):
             logger.info("SIGTERM received - no longer taking new jobs")
 
