@@ -32,42 +32,31 @@ def loadSeqs(seqs_df, bucket_name, model_path):
 
     # get 1st sequence
 
-    reps, _, _ = get_reps(seqs_df.sequence[0], params=param, mlstm_size=64)
+    reps, _, _ = get_reps(seqs_df.sequence.iloc[0], params=param, mlstm_size=64)
 
     feat_cols = ["feat" + str(j) for j in range(1, reps.shape[1] + 1)]
     this_df = pd.DataFrame(reps, columns=feat_cols)
-    this_df.insert(0, "sequence", seqs_df.sequence[0])
-    this_df.insert(1, "fitness", seqs_df.fitness[0])
+    this_df.insert(0, "sequence", seqs_df.sequence.iloc[0])
+    this_df.insert(1, "fitness", seqs_df.fitness.iloc[0])
     for i in range(N_BATCHES):
         # -----Proteng specific block start
         start_seq = 1 + i * BATCH_LEN
         end_seq = min(1 + (i + 1) * BATCH_LEN, N_seqs)
-        batch_seqs = seqs_df.sequence[start_seq:end_seq]
+        batch_seqs = seqs_df.sequence.iloc[start_seq:end_seq]
+        batch_fitness = seqs_df.fitness.iloc[start_seq:end_seq]
         if len(batch_seqs) == 0:
             continue
         # -----Proteng specific block end
+        # jax_unirep reads a batch of mixed lengths by position, so pass a list
+        # a Series keeps the index of the slice and position 0 is then missing
         this_unirep, _, _ = get_reps(
-            seqs_df.sequence[
-                (1 + i * BATCH_LEN) : min(1 + (i + 1) * BATCH_LEN, N_seqs)
-            ],
+            batch_seqs.tolist(),
             params=param,
             mlstm_size=64,
         )
         this_unirep_df = pd.DataFrame(this_unirep, columns=feat_cols)
-        this_unirep_df.insert(
-            0,
-            "sequence",
-            seqs_df.sequence[
-                (1 + i * BATCH_LEN) : min(1 + (i + 1) * BATCH_LEN, N_seqs)
-            ].reset_index(drop=True),
-        )
-        this_unirep_df.insert(
-            1,
-            "fitness",
-            seqs_df.fitness[
-                (1 + i * BATCH_LEN) : min(1 + (i + 1) * BATCH_LEN, N_seqs)
-            ].reset_index(drop=True),
-        )
+        this_unirep_df.insert(0, "sequence", batch_seqs.reset_index(drop=True))
+        this_unirep_df.insert(1, "fitness", batch_fitness.reset_index(drop=True))
         this_df = pd.concat(
             [this_df.reset_index(drop=True), this_unirep_df.reset_index(drop=True)]
         ).reset_index(drop=True)
