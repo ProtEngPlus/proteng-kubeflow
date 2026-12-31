@@ -1,14 +1,11 @@
 import datetime
-import logging
 import os
 from typing import Any
 
 import pika
 from pydantic import BaseModel
 
-# TODO: Create a persistent connection to RabbitMQ instead
-
-logger = logging.getLogger("rabbitmq_publisher")
+from pkg.common.retry import callWithRetry
 
 
 def publishDefaultExchange(rabbitmq_url, queue_name, message):
@@ -17,9 +14,24 @@ def publishDefaultExchange(rabbitmq_url, queue_name, message):
 
     channel.queue_declare(queue=queue_name, durable=True)
 
-    channel.basic_publish(exchange="", routing_key=queue_name, body=message)
+    channel.basic_publish(
+        exchange="",
+        routing_key=queue_name,
+        body=message,
+        properties=pika.BasicProperties(
+            delivery_mode=pika.DeliveryMode.Persistent,
+        ),
+    )
 
     connection.close()
+
+
+def publishWithRetry(rabbitmq_url, queue_name, message, budget=None):
+    callWithRetry(
+        lambda: publishDefaultExchange(rabbitmq_url, queue_name, message),
+        f"publishing to {queue_name}",
+        budget,
+    )
 
 
 class Artifact(BaseModel):
@@ -50,10 +62,7 @@ def publishJobStatusEvent(message: JobStatusEventMessage):
     rabbitmq_url = os.environ.get("RABBITMQ_URL")
     queue_name = "job_status_event"
 
-    try:
-        publishDefaultExchange(rabbitmq_url, queue_name, message.json())
-    except Exception as err:  # noqa: BLE001 -- failure is logged, not fatal
-        logger.warning(f"error publishing Message: Unexpected {err=}, {type(err)=}")
+    publishWithRetry(rabbitmq_url, queue_name, message.json())
 
 
 if __name__ == "__main__":
