@@ -16,6 +16,7 @@ from src.service.db import getSequencesFromDB, uploadESMToDB
 from src.service.mq import publishCompletedJobStatusToMQ, publishFailedJobStatusToMQ
 from src.service.train import trainESM
 
+from pkg.common.errors import describeError
 from pkg.common.esm import dumpESMModel
 
 warnings.filterwarnings("ignore")
@@ -81,6 +82,6 @@ def runEvotuneThread(requestBody: RequestEvotuneESMBody):
         # Send Error Message to Message Queue
         logger.debug("Sending error message to MQ...")
         publishFailedJobStatusToMQ(
-            requestBody.job_id, requestBody.job_id + ".pt", str(err)
+            requestBody.job_id, requestBody.job_id + ".pt", describeError(err)
         )
         logger.debug("Error message sent!")

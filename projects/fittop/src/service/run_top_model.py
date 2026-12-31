@@ -16,6 +16,7 @@ from src.service.top_model_utils import (
 )
 
 from pkg.common.db import uploadToBucket
+from pkg.common.errors import describeError
 from pkg.common.mq import publishCompletedJobStatusToMQ, publishFailedJobStatusToMQ
 
 
@@ -78,5 +79,5 @@ def doFitTop(requestBody: RequestFitTopBody):
             FITTOP_STAGE_ID,
             requestBody.job_id,
             requestBody.job_id + ".pkl",
-            str(err),
+            describeError(err),
         )

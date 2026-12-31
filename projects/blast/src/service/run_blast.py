@@ -20,6 +20,7 @@ from src.service.local_blast import search_blast as search_local
 from src.service.ncbi_blast import search_blast as search_ncbi
 
 from pkg.common.db import uploadToBucket
+from pkg.common.errors import describeError
 from pkg.common.publisher import (
     Artifact,
     JobStatusEventMessage,
@@ -159,7 +160,7 @@ def runBlastThread(blastParams: BlastParams, jobId, queryResultId, randomState):
                 stage_id=0,
                 status="FAILED",
                 artifact=Artifact(bucket_name="similar_protein", path=jobId),
-                error=str(err),
+                error=describeError(err),
             ),
         )
         publishJobStatusEvent(message)

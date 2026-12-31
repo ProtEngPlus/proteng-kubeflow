@@ -5,6 +5,8 @@ from src.service.directed_evo import runDirectedEvoTrajectories
 from src.service.mq import publishCompletedJobStatusToMQ, publishFailedJobStatusToMQ
 from src.service.utils import convertTwoArraysToDict
 
+from pkg.common.errors import describeError
+
 
 def runMutationThread(requestBody: RequestMutationBody):
     try:
@@ -67,6 +69,6 @@ def runMutationThread(requestBody: RequestMutationBody):
         # Send Error Message to Message Queue
         logger.debug("Sending error message to MQ...")
         publishFailedJobStatusToMQ(
-            requestBody.job_id, requestBody.mutation_id, "", str(err)
+            requestBody.job_id, requestBody.mutation_id, "", describeError(err)
         )
         logger.debug("Error message sent!")
