@@ -12,8 +12,11 @@ from dotenv import load_dotenv
 load_dotenv()
 
 from src.model.model import RequestEvaluationBody
+from src.service.mq import publish_failed_from_body
 from src.service.thread import run_evaluation
 
+from pkg.common.consume import consumeMessages
+from pkg.common.errors import describeError
 from pkg.common.jobs import JobTracker
 from pkg.common.logger import getLogger
 from pkg.common.shutdown import install_sigterm_handler, run_until_stopped
@@ -32,18 +35,12 @@ async def handle_message(body, logger):
         )
     except Exception as error:
         logger.error(f"Error processing evaluation message: {error}")
+        await asyncio.to_thread(
+            publish_failed_from_body, body, describeError(error), logger
+        )
         return
 
     await tracker.run(run_evaluation, args=(request_body,))
-
-
-async def consume(queue, logger):
-    async for message in queue:
-        try:
-            async with message.process(requeue=True, reject_on_redelivered=True):
-                await handle_message(message.body.decode(), logger)
-        except Exception as error:
-            logger.error(f"Error processing evaluation message: {error}")
 
 
 async def main(loop):
@@ -82,7 +79,9 @@ async def main(loop):
         logger.info("Consuming messages")
 
         if await run_until_stopped(
-            consume(queue, logger), stop, can_stop=lambda: tracker.active() == 0
+            consumeMessages(queue, logger, handle_message, publish_failed_from_body),
+            stop,
+            can_stop=lambda: tracker.active() == 0,
         ):
             logger.info("SIGTERM received - no longer taking new jobs")
 
