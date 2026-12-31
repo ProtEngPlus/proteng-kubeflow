@@ -5,6 +5,7 @@ import pandas as pd
 from src.logger import evotuneLogger as logger
 from src.model.model import RequestEvotuneBody
 from src.service.db import getSequencesFromDB, uploadEUnirepToDB
+from src.service.hit_count import hitCountError
 from src.service.mq import publishCompletedJobStatusToMQ, publishFailedJobStatusToMQ
 from src.service.train import trainUnirep
 
@@ -56,6 +57,13 @@ def runEvotuneThread(requestBody: RequestEvotuneBody):
             "train_set": trainSet,
             "out_domain_val_set": outDomainValSet,
         }
+
+        # fail with a reason the user can act on instead of a KFold error from sklearn
+        reason = hitCountError(
+            requestBody.config.n_splits, len(filtered_df), len(trainSet)
+        )
+        if reason:
+            raise ValueError(reason)
 
         # Evotune
         logger.info(f"job id {requestBody.job_id}: start evotuning")
