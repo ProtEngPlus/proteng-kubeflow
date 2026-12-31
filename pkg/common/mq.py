@@ -6,6 +6,7 @@ from pkg.common.publisher import (
     JobUpdateData,
     publishJobStatusEvent,
 )
+from pkg.common.report import failureReporter
 
 
 def publishCompletedJobStatusToMQ(serviceName, bucketName, stageID, jobId, filePath):
@@ -38,3 +39,12 @@ def publishFailedJobStatusToMQ(
         ),
     )
     publishJobStatusEvent(message)
+
+
+def jobFailureReporter(serviceName, bucketName, stageId):
+    def publishFailed(job_id, error):
+        publishFailedJobStatusToMQ(
+            serviceName, bucketName, stageId, job_id, job_id, error
+        )
+
+    return failureReporter(publishFailed)
