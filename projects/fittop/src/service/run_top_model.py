@@ -8,6 +8,7 @@ warnings.filterwarnings("ignore")
 from src.const import FITTOP_BUCKET_NAME, FITTOP_SERVICE_NAME, FITTOP_STAGE_ID
 from src.logger import fittopLogger as logger
 from src.model.model import RequestFitTopBody
+from src.service.fold_count import foldCountError
 from src.service.top_model_utils import (
     doRidgeRegression,
     formatData,
@@ -28,6 +29,12 @@ def doFitTop(requestBody: RequestFitTopBody):
             requestBody.lab_result.scores,
         )
         logger.info(f"job id {requestBody.job_id}: load data ok")
+
+        reason = foldCountError(
+            requestBody.lab_result.total, requestBody.config.train_batch_sizes
+        )
+        if reason:
+            raise ValueError(reason)
 
         logger.info(f"model path: {requestBody.artifact[requestBody.meta[1]].path}")
 
